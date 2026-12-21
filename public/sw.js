@@ -1,4 +1,7 @@
-const CACHE_VERSION = "ai-phone-pwa-v12";
+// 改了静态资源就得升这个号：版本一变，activate 里会把旧版本整片缓存删掉。
+// 不升的后果：sw.js 字节没变 → 浏览器不装新 SW → 旧版本的 chunk/字体缓存永远留着，
+// 每发一次版就多囤一整份，手机上越用越胖，最后卡到配额被清。
+const CACHE_VERSION = "ai-phone-pwa-v13";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -61,12 +64,29 @@ async function networkFirst(request) {
 // 不再每次都在后台把整份文件重新拉一遍校验。字体动辄 7~24MB，旧的
 // stale-while-revalidate 会持续重下，是带宽爆掉的主因之一。
 // 需要更新缓存内容时，升 CACHE_VERSION 即可让旧缓存在 activate 时清空。
+// 运行时缓存条数上限：cache-first 只进不出，靠这个兜底防止手机端无限膨胀。
+const MAX_RUNTIME_ENTRIES = 400;
+
+/** 超出上限时按写入顺序删最旧的，给手机存储封顶。 */
+async function trimRuntimeCache(cache) {
+  try {
+    const keys = await cache.keys();
+    if (keys.length <= MAX_RUNTIME_ENTRIES) return;
+    const excess = keys.length - MAX_RUNTIME_ENTRIES;
+    for (let i = 0; i < excess; i += 1) await cache.delete(keys[i]);
+  } catch {
+    /* 清理失败不影响请求 */
+  }
+}
+
 async function cacheFirst(request) {
   const cache = await caches.open(RUNTIME_CACHE);
   const cached = await cache.match(request);
   if (cached) return cached;
   const response = await fetch(request);
-  if (response.ok) cache.put(request, response.clone());
+  if (response.ok) {
+    cache.put(request, response.clone()).then(() => trimRuntimeCache(cache)).catch(() => {});
+  }
   return response;
 }
 
@@ -181,3 +201,4 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(cacheFirst(request));
   }
 });
+//（注：内容由AI生成）

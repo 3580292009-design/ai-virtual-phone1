@@ -1376,6 +1376,8 @@ function ImageBubble({
                     <img
                         src={resolvedUrl}
                         alt={label}
+                        loading="lazy"
+                        decoding="async"
                         className="chat-photo-card-image block max-w-[240px] max-h-[320px] w-auto h-auto"
                     />
                 </div>
@@ -1570,6 +1572,8 @@ function StickerBubble({ msg, characterId }: { msg: ChatMessage; characterId?: s
                 <img
                     src={imgUrl}
                     alt={label || "表情包"}
+                    loading="lazy"
+                    decoding="async"
                     className="w-[120px] h-[120px] object-contain"
                     style={{ WebkitTouchCallout: 'none', userSelect: 'none', pointerEvents: 'none' }}
                 />
@@ -2391,3 +2395,4 @@ function VoiceMessageBubble({ msg, characterId, onUpdate, defaultTranslationExpa
         </div>
     );
 }
+//（注：内容由AI生成）

@@ -16,7 +16,11 @@ import { extractTextToolDirectiveText } from "./text-tool-protocol";
 
 export const DEFAULT_VISION_IMAGE_PROMPT_LIMIT = 1;
 export const MAX_VISION_IMAGE_PROMPT_LIMIT = 20;
-export const CHAT_INITIAL_VISIBLE_MESSAGE_COUNT = 50;
+// 进会话时首屏挂载多少条。
+// 原值 50：打开聊天的一瞬间要同时挂 50 个气泡（含 markdown 解析、图片解码、动效），
+// 这是 iOS 上最容易被打爆内存峰值的时刻——「刚点进聊天就闪退」多半卡在这。降到 20，
+// 峰值直接砍掉一半以上；往上翻仍然每批 30 条继续加载，日常观感基本无差。
+export const CHAT_INITIAL_VISIBLE_MESSAGE_COUNT = 20;
 export const CHAT_LOAD_MORE_MESSAGE_COUNT = 30;
 
 /**

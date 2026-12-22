@@ -247,6 +247,51 @@ export function MainApp() {
     return () => window.removeEventListener("chat-db-write-failure", onDbWriteFailure);
   }, []);
 
+  // 崩溃看门狗。
+  // iOS 上页面被系统杀掉是「无提示直接消失」，连续两三次之后 WebKit 会甩出
+  // 「重复出现问题」错误页，用户只能一遍遍点重载、或者靠大退碰运气。
+  // 这里只做两件事：记录启动时间和「健康存活过 20 秒」，以及在短时间内再次启动时
+  // 如实告诉用户刚才发生了什么、下一步该做什么。不改任何业务逻辑，纯提示。
+  const [crashNotice, setCrashNotice] = useState<{ boots: number; seconds: number } | null>(null);
+
+  useEffect(() => {
+    const CRASH_GUARD_KEY = "ai_phone_crash_guard_v1";
+    let healthyTimer = 0;
+    try {
+      const now = Date.now();
+      const raw = window.localStorage.getItem(CRASH_GUARD_KEY);
+      const prev = raw ? (JSON.parse(raw) as { healthyAt?: number; boots?: number[] }) : {};
+      const boots = Array.isArray(prev.boots)
+        ? prev.boots.filter((t) => typeof t === "number" && now - t < 180000)
+        : [];
+      const healthyAt = typeof prev.healthyAt === "number" ? prev.healthyAt : 0;
+      const lastBoot = boots.length > 0 ? boots[boots.length - 1] : 0;
+      // 上次启动之后没有活过 20 秒 → 上次是被杀掉的，不是正常退出
+      const crashedLastTime = healthyAt === 0 || lastBoot > healthyAt;
+      const nextBoots = [...boots, now].slice(-6);
+      window.localStorage.setItem(CRASH_GUARD_KEY, JSON.stringify({ healthyAt, boots: nextBoots }));
+      if (crashedLastTime && nextBoots.length >= 2) {
+        setCrashNotice({
+          boots: nextBoots.length,
+          seconds: Math.max(1, Math.round((now - nextBoots[0]) / 1000)),
+        });
+      }
+      // 活够 20 秒就算这次没问题，清掉计数，避免误报
+      healthyTimer = window.setTimeout(() => {
+        try {
+          window.localStorage.setItem(CRASH_GUARD_KEY, JSON.stringify({ healthyAt: Date.now(), boots: [] }));
+        } catch {
+          /* 存不下就算了，不影响使用 */
+        }
+      }, 20000);
+    } catch {
+      /* localStorage 不可用时静默跳过 */
+    }
+    return () => {
+      if (healthyTimer) window.clearTimeout(healthyTimer);
+    };
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
 
@@ -338,6 +383,26 @@ export function MainApp() {
           </button>
         </div>
       )}
+      {crashNotice && (
+        <div
+          role="status"
+          style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 2147483645, padding: "12px 14px", background: "#7a5a12", color: "#fff", fontSize: 13, lineHeight: 1.6, boxShadow: "0 2px 12px rgba(0,0,0,0.35)" }}
+        >
+          <span>
+            检测到连续闪退（约 {crashNotice.seconds} 秒内第 {crashNotice.boots} 次启动）。聊天记录没有丢，
+            这通常是内存不够被系统杀掉的。建议：先到「设置 → 数据管理」导出备份，再到「设置 → 存储空间」
+            清理聊天图片/语音，并避免同时开多个聊天会话。
+          </span>
+          <button
+            type="button"
+            onClick={() => setCrashNotice(null)}
+            aria-label="关闭提示"
+            style={{ marginLeft: 10, padding: "2px 10px", borderRadius: 12, border: "1px solid rgba(255,255,255,0.5)", background: "transparent", color: "#fff", fontSize: 12, cursor: "pointer" }}
+          >
+            知道了
+          </button>
+        </div>
+      )}
       <AccountGate>
         {!splashDismissed ? (
           <SplashScreen ready={hydrated} onEnter={() => setSplashDismissed(true)} />
@@ -359,3 +424,4 @@ export function MainApp() {
     </>
   );
 }
+//（注：内容由AI生成）
